@@ -48,12 +48,14 @@ export default function StudioPage({
   const navigate = useNavigate();
   const [isProcessing, setProcessing] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [outfitLayers, setOutfitLayers] = useState<OutfitLayer[]>([
     { garment: null },
   ]);
 
   const startProcessing = useCallback(() => {
+    setGenerationError(null);
     setProcessing(true);
     setLoadingStep(0);
     let step = 0;
@@ -70,9 +72,9 @@ export default function StudioPage({
     try {
       const result = await generateImage({ mode: "style", userPhoto, stylePreset: styleKey });
       if (result.requiresSignIn) navigate("/login?next=%2Fstudio&reason=generation");
-      else if (result.error) toast.error(result.error);
+      else if (result.error) setGenerationError(result.error);
       else { onGenerated(result.image); onAddHistory(result.image); }
-    } catch { toast.error("Failed to generate style"); }
+    } catch { setGenerationError("Failed to generate style. Please try again."); }
     finally { cleanup(); setProcessing(false); }
   }, [userPhoto, onGenerated, onAddHistory, startProcessing]);
 
@@ -82,13 +84,13 @@ export default function StudioPage({
     try {
       const result = await generateImage({ mode: "tryon", userPhoto, garmentPhoto: garmentBase64 });
       if (result.requiresSignIn) navigate("/login?next=%2Fstudio&reason=generation");
-      else if (result.error) toast.error(result.error);
+      else if (result.error) setGenerationError(result.error);
       else {
         onGenerated(result.image);
         onAddHistory(result.image);
         setOutfitLayers(prev => [...prev, { garment: item, resultImage: result.image }]);
       }
-    } catch { toast.error("Failed to process try-on"); }
+    } catch { setGenerationError("Failed to process try-on. Please try again."); }
     finally { cleanup(); setProcessing(false); }
   }, [userPhoto, onGenerated, onAddHistory, startProcessing]);
 
@@ -251,6 +253,12 @@ export default function StudioPage({
                 </div>
               )}
             </div>
+
+            {generationError && (
+              <div role="alert" aria-live="assertive" className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive break-words">
+                {generationError}
+              </div>
+            )}
 
             {/* Action bar */}
             <div className="flex gap-3 mt-4 justify-center">

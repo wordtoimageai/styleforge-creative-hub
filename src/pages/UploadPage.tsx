@@ -13,13 +13,14 @@ import devSamplePortrait from "@/assets/dev-sample-portrait.jpg";
 interface UploadPageProps {
   lang: Language;
   mode: AppMode;
+  generationError: string | null;
   onUpload: (base64: string) => void;
 }
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const VALID_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-export default function UploadPage({ lang, mode, onUpload }: UploadPageProps) {
+export default function UploadPage({ lang, mode, generationError, onUpload }: UploadPageProps) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [dragOver, setDragOver] = useState(false);
@@ -164,6 +165,12 @@ export default function UploadPage({ lang, mode, onUpload }: UploadPageProps) {
 
         {error && (
           <p className="mt-4 text-sm text-destructive text-center">{error}</p>
+        )}
+
+        {generationError && (
+          <div role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive break-words">
+            {generationError}
+          </div>
         )}
 
         {/* Privacy notice */}

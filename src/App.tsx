@@ -63,7 +63,15 @@ function AppContent() {
       <Route path="/upload" element={
         <>
           <Navbar lang={state.lang} onToggleLang={toggleLang} variant="dark" />
-          <UploadPage lang={state.lang} mode={state.mode} onUpload={state.setUserPhoto} />
+          <UploadPage
+            lang={state.lang}
+            mode={state.mode}
+            generationError={state.error}
+            onUpload={(photo) => {
+              state.setError(null);
+              state.setUserPhoto(photo);
+            }}
+          />
         </>
       } />
       <Route path="/processing" element={

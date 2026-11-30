@@ -48,6 +48,25 @@ describe("image generation tracking", () => {
     expect(mocks.trackEvent).not.toHaveBeenCalled();
   });
 
+  it("returns the credit-exhaustion message for a 402 without throwing or tracking", async () => {
+    const message = "AI credits are exhausted. Add credits to keep generating looks.";
+    mocks.invoke.mockResolvedValue({
+      data: null,
+      error: {
+        message: "Edge Function returned a non-2xx status code",
+        context: new Response(JSON.stringify({ error: message }), {
+          status: 402,
+          headers: { "Content-Type": "application/json" },
+        }),
+      },
+    });
+
+    const result = await generateImage({ mode: "tryon", userPhoto: "data:image/png;base64,photo" });
+
+    expect(result).toEqual({ image: "", error: message });
+    expect(mocks.trackEvent).not.toHaveBeenCalled();
+  });
+
   it("requires sign-in when the generation service rejects an unauthenticated request", async () => {
     mocks.invoke.mockResolvedValue({
       data: null,
