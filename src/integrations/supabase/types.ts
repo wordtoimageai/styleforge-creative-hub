@@ -37,6 +37,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string | null
           business_name: string
@@ -103,6 +104,7 @@ export type Database = {
           stock_status: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand_id: string
           buy_link?: string | null
@@ -165,6 +167,7 @@ export type Database = {
           user_country: string | null
           user_device: string | null
         }
+        ComputedFields: never
         Insert: {
           brand_id: string
           error_message?: string | null
