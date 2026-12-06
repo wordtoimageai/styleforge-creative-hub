@@ -9,7 +9,7 @@ interface ProcessingPageProps {
   lang: Language;
   userPhoto: string | null;
   onGenerated: (image: string) => void;
-  onError: (error: string) => void;
+  onError: (error: string, retryable: boolean) => void;
 }
 
 export default function ProcessingPage({ lang, userPhoto, onGenerated, onError }: ProcessingPageProps) {
@@ -38,7 +38,7 @@ export default function ProcessingPage({ lang, userPhoto, onGenerated, onError }
         }
 
         if (result.error) {
-          onError(result.error);
+          onError(result.error, result.retryable ?? false);
           navigate("/upload");
         } else {
           onGenerated(result.image);
@@ -46,7 +46,7 @@ export default function ProcessingPage({ lang, userPhoto, onGenerated, onError }
         }
       } catch (err) {
         if (!cancelled) {
-          onError("Something went wrong. Please try again.");
+          onError("Something went wrong. Please try again.", false);
           navigate("/upload");
         }
       }

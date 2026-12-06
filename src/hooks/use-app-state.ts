@@ -11,6 +11,7 @@ export function useAppState() {
   const [history, setHistory] = useState<string[]>([]);
   const [isLoading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [generationRetryable, setGenerationRetryable] = useState(false);
 
   const addToHistory = useCallback((image: string) => {
     setHistory((prev) => [image, ...prev].slice(0, 20));
@@ -21,6 +22,7 @@ export function useAppState() {
     setGeneratedImage(null);
     setGarmentPhoto(null);
     setError(null);
+    setGenerationRetryable(false);
   }, []);
 
   return {
@@ -32,6 +34,7 @@ export function useAppState() {
     history, addToHistory,
     isLoading, setLoading,
     error, setError,
+    generationRetryable, setGenerationRetryable,
     reset,
   };
 }

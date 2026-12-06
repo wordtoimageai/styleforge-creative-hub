@@ -28,6 +28,8 @@ const TRY_ON_PROMPTS = Object.freeze({
   'eid-collection': 'Dress the person in the first image in the festive outfit from the second image. Show its fabric and embellishment details naturally. Preserve the person’s face, skin tone, proportions, and pose.',
 });
 
+const FACE_REALISM_GUARD = 'Preserve the exact identity and natural appearance of the person in the first image: keep face shape, eyes, nose, lips, hairline, expression, skin tone, age, natural asymmetry, and real skin texture unchanged. Do not beautify, smooth, reshape, de-age, swap, or stylize the face; avoid plastic skin, doll-like features, oversized eyes, and artificial symmetry. Keep the original pose, framing, and lighting consistent; change clothing only.';
+
 const PUBLIC_TRACK_EVENTS = new Set([
   'conversion_click',
   'try_on',
@@ -108,9 +110,10 @@ async function handleTryOn(request, env) {
 
   // Only server-owned category prompts are sent to the model.
   const category = typeof productCategory === 'string' ? productCategory : '';
-  const geminiPrompt = Object.prototype.hasOwnProperty.call(TRY_ON_PROMPTS, category)
+  const categoryPrompt = Object.prototype.hasOwnProperty.call(TRY_ON_PROMPTS, category)
     ? TRY_ON_PROMPTS[category]
     : TRY_ON_PROMPTS.default;
+  const geminiPrompt = `${categoryPrompt} ${FACE_REALISM_GUARD}`;
 
   const geminiBody = {
     contents: [{

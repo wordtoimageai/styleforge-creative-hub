@@ -67,8 +67,16 @@ function AppContent() {
             lang={state.lang}
             mode={state.mode}
             generationError={state.error}
+            generationRetryable={state.generationRetryable}
+            userPhoto={state.userPhoto}
+            onRetry={() => {
+              state.setError(null);
+              state.setGenerationRetryable(false);
+            }}
             onUpload={(photo) => {
               state.setError(null);
+              state.setGenerationRetryable(false);
+              state.setGeneratedImage(null);
               state.setUserPhoto(photo);
             }}
           />
@@ -77,7 +85,15 @@ function AppContent() {
       <Route path="/processing" element={
         <>
           <Navbar lang={state.lang} onToggleLang={toggleLang} variant="dark" />
-          <ProcessingPage lang={state.lang} userPhoto={state.userPhoto} onGenerated={(img) => { state.setGeneratedImage(img); state.addToHistory(img); }} onError={state.setError} />
+          <ProcessingPage
+            lang={state.lang}
+            userPhoto={state.userPhoto}
+            onGenerated={(img) => { state.setGeneratedImage(img); state.addToHistory(img); }}
+            onError={(message, retryable) => {
+              state.setError(message);
+              state.setGenerationRetryable(retryable);
+            }}
+          />
         </>
       } />
       <Route path="/studio" element={

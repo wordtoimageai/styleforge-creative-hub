@@ -58,6 +58,7 @@ export const translations = {
       validating: "Validating...",
       invalid: "Please upload a valid image file (JPG, PNG, WebP)",
       maxSize: "Max file size: 10MB",
+      retry: "Try again with this photo",
     },
     processing: {
       title: "Creating your AI model...",
@@ -237,6 +238,7 @@ export const translations = {
       validating: "যাচাই করা হচ্ছে...",
       invalid: "একটি বৈধ ইমেজ ফাইল আপলোড করুন (JPG, PNG, WebP)",
       maxSize: "সর্বোচ্চ ফাইল সাইজ: ১০MB",
+      retry: "এই ছবি দিয়ে আবার চেষ্টা করুন",
     },
     processing: {
       title: "আপনার এআই মডেল তৈরি হচ্ছে...",

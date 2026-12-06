@@ -1,6 +1,6 @@
 import { useCallback, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Upload, ArrowLeft, ShieldCheck, Camera, Sparkles, FlaskConical } from "lucide-react";
+import { Upload, ArrowLeft, ShieldCheck, Camera, Sparkles, FlaskConical, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -14,13 +14,16 @@ interface UploadPageProps {
   lang: Language;
   mode: AppMode;
   generationError: string | null;
+  generationRetryable: boolean;
+  userPhoto: string | null;
+  onRetry: () => void;
   onUpload: (base64: string) => void;
 }
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const VALID_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-export default function UploadPage({ lang, mode, generationError, onUpload }: UploadPageProps) {
+export default function UploadPage({ lang, mode, generationError, generationRetryable, userPhoto, onRetry, onUpload }: UploadPageProps) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [dragOver, setDragOver] = useState(false);
@@ -170,6 +173,23 @@ export default function UploadPage({ lang, mode, generationError, onUpload }: Up
         {generationError && (
           <div role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive break-words">
             {generationError}
+          </div>
+        )}
+
+        {generationError && generationRetryable && userPhoto && (
+          <div className="mt-4 flex items-center justify-between gap-4 border-y border-border/50 py-3">
+            <img src={userPhoto} alt={t(lang, "upload.title")} className="h-20 w-16 rounded-md object-cover" />
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={() => {
+                onRetry();
+                navigate("/processing");
+              }}
+            >
+              <RotateCcw className="h-4 w-4" />
+              {t(lang, "upload.retry")}
+            </Button>
           </div>
         )}
 

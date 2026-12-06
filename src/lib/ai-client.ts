@@ -15,6 +15,7 @@ interface GenerateResponse {
   image: string; // base64 data URL
   error?: string;
   requiresSignIn?: boolean;
+  retryable?: boolean;
 }
 
 const GENERATION_EVENTS: Record<GenerationMode, TrackingEvent> = {
@@ -24,17 +25,23 @@ const GENERATION_EVENTS: Record<GenerationMode, TrackingEvent> = {
 };
 
 /** Pull the JSON error message out of a failed function invocation. */
-async function readErrorMessage(error: unknown): Promise<string | null> {
+async function readFunctionError(error: unknown): Promise<{ message: string | null; retryable: boolean }> {
   const context = (error as { context?: unknown })?.context;
   if (context instanceof Response) {
     try {
-      const body = await context.clone().json();
-      if (typeof body?.error === "string") return body.error;
+      const body = await context.clone().json() as unknown;
+      if (body && typeof body === "object") {
+        const record = body as { error?: unknown; retryable?: unknown };
+        return {
+          message: typeof record.error === "string" ? record.error : null,
+          retryable: record.retryable === true,
+        };
+      }
     } catch {
       /* body was not JSON */
     }
   }
-  return null;
+  return { message: null, retryable: false };
 }
 
 export async function generateImage(req: GenerateRequest): Promise<GenerateResponse> {
@@ -57,19 +64,29 @@ export async function generateImage(req: GenerateRequest): Promise<GenerateRespo
         return { image: "", error: "Sign in to generate images.", requiresSignIn: true };
       }
 
-      const message = await readErrorMessage(error);
-      if (message) return { image: "", error: message };
+      const functionError = await readFunctionError(error);
+      if (functionError.message) {
+        return {
+          image: "",
+          error: functionError.message,
+          retryable: functionError.retryable || status === 402,
+        };
+      }
 
       if (status === 429) {
         return { image: "", error: "Too many requests right now. Wait a moment and try again." };
       }
       if (status === 402) {
-        return { image: "", error: "AI credits are exhausted. Add credits to keep generating looks." };
+        return {
+          image: "",
+          error: "AI credits are exhausted. Add credits to keep generating looks.",
+          retryable: true,
+        };
       }
       return { image: "", error: error.message || "Failed to generate image" };
     }
 
-    if (data?.error) return { image: "", error: data.error };
+    if (data?.error) return { image: "", error: data.error, retryable: data.retryable === true };
     if (!data?.image) return { image: "", error: "No image was generated. Please try again." };
 
     void trackEvent(getConfiguredBrandId(), GENERATION_EVENTS[req.mode]);

@@ -1,15 +1,25 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import {
+  GatewayError,
+  generateChatCompletion,
+  type GeminiChatMessage,
+} from "npm:@lovable.dev/ai-gateway@0.1.19";
 
-// Primary + fallback image models (both support image output on the gateway).
-const MODELS = ["google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"];
+// Keep the existing primary and fallback choices. Only fall back when the
+// gateway confirms the primary model was unavailable before generation began.
+const MODELS = ["google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"] as const;
+type ImageModel = (typeof MODELS)[number];
+
+const FACE_PRESERVATION =
+  "Preserve the exact identity and natural appearance of the person in the reference: keep their face shape, eyes, nose, lips, hairline, expression, skin tone, age, natural asymmetry, and real skin texture unchanged. Do not beautify, smooth, reshape, de-age, swap, or stylize the face; do not create plastic skin, doll-like features, oversized eyes, or artificial symmetry.";
 
 const PROMPTS = {
   model: () =>
-    `You are a professional fashion photography AI. Generate a full-body fashion model photo of the person in the reference photo, standing in a professional studio with soft lighting. Keep the face, skin tone and body proportions faithful to the reference. Output a single high-quality fashion photograph in 3:4 portrait aspect ratio.`,
+    `Create a natural fashion photograph of the same person in a softly lit studio. ${FACE_PRESERVATION} Keep the original pose, camera angle, body proportions, and framing wherever visible. Change clothing and studio background only; do not invent facial or body details outside the source photo. Use realistic skin texture and gentle, believable lighting. Output one high-quality 3:4 portrait photograph.`,
   tryon: () =>
-    `You are a virtual try-on AI. Take the person from the first image and dress them in the garment shown in the second image. Keep the person's face, skin tone, body shape and pose unchanged. The garment must fit and drape naturally with realistic fabric texture. Output a single realistic fashion photograph in 3:4 portrait aspect ratio.`,
+    `You are a virtual try-on AI. Use the person in the first image and dress them in the garment shown in the second image. ${FACE_PRESERVATION} Keep the original pose, body proportions, crop, background, and camera angle unchanged. Modify clothing only; make it fit the visible body naturally with realistic seams, folds, and fabric texture. Output one realistic 3:4 portrait fashion photograph.`,
   style: (preset: string) => {
     const styleDescriptions: Record<string, string> = {
       eid: "dressed in elegant Eid celebration attire — traditional Bangladeshi festive clothing with rich fabrics, embroidery, and jewel tones",
@@ -20,7 +30,7 @@ const PROMPTS = {
       winter: "in cozy winter fashion — layered clothing with warm tones suitable for mild Bangladesh winter",
     };
     const desc = styleDescriptions[preset] || styleDescriptions.casual;
-    return `You are an AI fashion stylist. Take the person from the provided photo and reimagine them ${desc}. Keep their face and body recognizable and unchanged. Output a single full-body fashion photograph with professional studio lighting in 3:4 portrait aspect ratio.`;
+    return `You are an AI fashion stylist. Re-style the person in the provided photo ${desc}. ${FACE_PRESERVATION} Keep their pose, body proportions, framing, and camera angle unchanged. Change clothing and only the background details needed to support the style. Keep lighting believable and skin texture natural. Output one realistic 3:4 portrait fashion photograph.`;
   },
 };
 
@@ -33,6 +43,68 @@ function jsonResponse(body: unknown, status = 200) {
 
 function isValidImage(src: unknown): src is string {
   return typeof src === "string" && (src.startsWith("data:image/") || src.startsWith("http"));
+}
+
+function buildMessage(mode: string, userPhoto: string, garmentPhoto: string | undefined, stylePreset: string): GeminiChatMessage {
+  const prompt = mode === "tryon"
+    ? PROMPTS.tryon()
+    : mode === "style"
+      ? PROMPTS.style(stylePreset)
+      : PROMPTS.model();
+  const content = [
+    { type: "text" as const, text: prompt },
+    { type: "image_url" as const, image_url: { url: userPhoto } },
+    ...(mode === "tryon" && garmentPhoto
+      ? [{ type: "image_url" as const, image_url: { url: garmentPhoto } }]
+      : []),
+  ];
+  return { role: "user", content };
+}
+
+function requestImage(model: ImageModel, message: GeminiChatMessage) {
+  return generateChatCompletion({
+    model,
+    messages: [message],
+    modalities: ["image", "text"],
+  });
+}
+
+function isSafeModelFallback(error: unknown): error is GatewayError {
+  return error instanceof GatewayError && error.httpStatus === 404 && error.outcome === "not_started";
+}
+
+function gatewayErrorResponse(error: unknown): Response {
+  if (!(error instanceof GatewayError)) {
+    console.error("generate-image internal error", error instanceof Error ? error.name : "UnknownError");
+    return jsonResponse({ error: "Something went wrong while generating. Please try again." }, 500);
+  }
+
+  console.error("AI Gateway generation failed", JSON.stringify({
+    code: error.code,
+    status: error.httpStatus,
+    outcome: error.outcome,
+    ids: error.ids,
+  }));
+
+  if (error.code === "payment_required") {
+    return jsonResponse({ error: "AI credits are exhausted. Add credits to keep generating looks.", retryable: true }, 402);
+  }
+  if (error.code === "rate_limited") {
+    return jsonResponse({ error: "Too many requests right now. Wait a moment and try again." }, 429);
+  }
+  if (error.code === "permission_denied") {
+    return jsonResponse({ error: "AI access is blocked for this workspace." }, 403);
+  }
+  if (error.code === "request_rejected") {
+    return jsonResponse({ error: "The AI could not use this photo. Try a clear portrait with the face visible." }, 400);
+  }
+  if (error.outcome === "unknown") {
+    return jsonResponse({ error: "We couldn't confirm whether generation finished. Check Studio before starting another." }, 502);
+  }
+  if (error.code === "configuration_error" || error.code === "authentication_error") {
+    return jsonResponse({ error: "The AI service is temporarily unavailable. Please try again later." }, 503);
+  }
+  return jsonResponse({ error: "AI generation failed. Please try again." }, 502);
 }
 
 async function hasSignedInUser(req: Request): Promise<boolean> {
@@ -65,11 +137,6 @@ serve(async (req) => {
   try {
     const { mode, userPhoto, garmentPhoto, stylePreset } = await req.json().catch(() => ({}));
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return jsonResponse({ error: "AI is not configured. Please contact support." }, 500);
-    }
-
     // --- input validation -------------------------------------------------
     if (!isValidImage(userPhoto)) {
       return jsonResponse({ error: "A valid photo is required to generate a look." }, 400);
@@ -81,85 +148,23 @@ serve(async (req) => {
       return jsonResponse({ error: "Pick a style before generating." }, 400);
     }
 
-    // --- prompt + message assembly ---------------------------------------
-    let content: unknown[];
-    if (mode === "tryon") {
-      content = [
-        { type: "text", text: PROMPTS.tryon() },
-        { type: "image_url", image_url: { url: userPhoto } },
-        { type: "image_url", image_url: { url: garmentPhoto } },
-      ];
-    } else if (mode === "style") {
-      content = [
-        { type: "text", text: PROMPTS.style(stylePreset) },
-        { type: "image_url", image_url: { url: userPhoto } },
-      ];
-    } else {
-      content = [
-        { type: "text", text: PROMPTS.model() },
-        { type: "image_url", image_url: { url: userPhoto } },
-      ];
+    const message = buildMessage(mode, userPhoto, garmentPhoto, stylePreset);
+    let response;
+    try {
+      response = await requestImage(MODELS[0], message);
+    } catch (error) {
+      if (!isSafeModelFallback(error)) throw error;
+      console.warn("Primary image model was unavailable before generation started; using the configured fallback.");
+      response = await requestImage(MODELS[1], message);
     }
 
-    const messages = [{ role: "user", content }];
+    const imageUrl = response.choices?.[0]?.message.images?.[0]?.image_url.url;
+    if (isValidImage(imageUrl)) return jsonResponse({ image: imageUrl, model: response.model });
 
-    // --- call the gateway, with a model fallback --------------------------
-    let lastError = { status: 500, message: "AI generation failed. Please try again." };
-
-    for (const model of MODELS) {
-      const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ model, messages, modalities: ["image", "text"] }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const imageUrl =
-          data.choices?.[0]?.message?.images?.[0]?.image_url?.url ??
-          data.choices?.[0]?.message?.images?.[0]?.url;
-
-        if (isValidImage(imageUrl)) {
-          return jsonResponse({ image: imageUrl, model });
-        }
-
-        console.error("No image in response", model, JSON.stringify(data).slice(0, 600));
-        lastError = {
-          status: 422,
-          message: "The AI could not create a look from that photo. Try a clearer, full-body photo.",
-        };
-        continue; // try the fallback model
-      }
-
-      const errorText = await response.text();
-      console.error("AI gateway error:", model, response.status, errorText.slice(0, 600));
-
-      // Terminal statuses — do not try other models.
-      if (response.status === 402) {
-        return jsonResponse(
-          { error: "AI credits are exhausted. Add credits to keep generating looks." },
-          402,
-        );
-      }
-      if (response.status === 403) {
-        return jsonResponse({ error: "AI access is blocked for this workspace." }, 403);
-      }
-      if (response.status === 429) {
-        return jsonResponse(
-          { error: "Too many requests right now. Wait a moment and try again." },
-          429,
-        );
-      }
-
-      lastError = { status: 502, message: "AI generation failed. Please try again." };
-    }
-
-    return jsonResponse({ error: lastError.message }, lastError.status);
-  } catch (e) {
-    console.error("generate-image error:", e);
-    return jsonResponse({ error: "Something went wrong while generating. Please try again." }, 500);
+    return jsonResponse({
+      error: "The AI could not create a look from that photo. Try a clearer portrait with the face visible.",
+    }, 422);
+  } catch (error) {
+    return gatewayErrorResponse(error);
   }
 });
