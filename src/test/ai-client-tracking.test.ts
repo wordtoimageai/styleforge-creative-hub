@@ -63,7 +63,7 @@ describe("image generation tracking", () => {
 
     const result = await generateImage({ mode: "tryon", userPhoto: "data:image/png;base64,photo" });
 
-    expect(result).toEqual({ image: "", error: message });
+    expect(result).toEqual({ image: "", error: message, retryable: true });
     expect(mocks.trackEvent).not.toHaveBeenCalled();
   });
 
