@@ -2,9 +2,13 @@
 
 ## Generation Workflow
 
-- [ ] Move image calls onto the typed AI Gateway SDK and improve identity-preserving prompts.
-- [ ] Preserve the uploaded photo and offer a deliberate retry after credit-related failures.
-- [ ] Run focused tests and verify the failure and recovery screens; real image output requires available credits.
+- [x] Move image calls onto the typed AI Gateway SDK and improve identity-preserving prompts.
+- [x] Preserve the uploaded photo and offer a deliberate retry after credit-related failures.
+- [x] Run focused tests and verify the failure and recovery screens; real image output requires available credits.
+
+## Security Findings Follow-up
+
+- [ ] Load the latest scan results, confirm the selected findings, and fix only those findings.
 
 - [x] Confirm the public storefront does not have a safe source for brand API keys.
 - [x] Add a server-side Worker relay limited to approved event types.
