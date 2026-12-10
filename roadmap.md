@@ -8,7 +8,7 @@
 
 ## Security Findings Follow-up
 
-- [ ] Load the latest scan results, confirm the selected findings, and fix only those findings.
+- [ ] Resolve lov_finding_8affd4979a4bcda6 after the user chooses bot verification or pausing anonymous counts.
 
 - [x] Confirm the public storefront does not have a safe source for brand API keys.
 - [x] Add a server-side Worker relay limited to approved event types.
