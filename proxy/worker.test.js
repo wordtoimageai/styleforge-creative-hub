@@ -32,34 +32,19 @@ function publicTrackRequest(body) {
   });
 }
 
-describe('public tracking relay', () => {
-  it('records approved storefront and Studio events without a browser key', async () => {
-    const env = createEnv();
-    const events = ['conversion_click', 'try_on', 'style_generation', 'model_generation'];
-
-    for (const event of events) {
-      const response = await worker.fetch(publicTrackRequest({ brandId: 'brand_demo', event }), env);
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ ok: true });
-    }
-
-    for (const event of events) {
-      expect(env.usageValues.get(`events:brand_demo:${month()}:${event}`)).toBe('1');
-    }
-  });
-
-  it('rejects unsupported events without changing tracking totals', async () => {
+describe('tracking authentication', () => {
+  it('rejects anonymous public tracking without changing totals', async () => {
     const env = createEnv();
     const response = await worker.fetch(
-      publicTrackRequest({ brandId: 'brand_demo', event: 'arbitrary_event' }),
+      publicTrackRequest({ brandId: 'brand_demo', event: 'conversion_click' }),
       env,
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(404);
     expect(env.usageValues.size).toBe(0);
   });
 
-  it('keeps the original tracking route protected by the brand key', async () => {
+  it('keeps the tracking route protected by the brand key', async () => {
     const env = createEnv();
     const response = await worker.fetch(new Request('https://worker.test/api/track', {
       method: 'POST',
@@ -69,6 +54,22 @@ describe('public tracking relay', () => {
 
     expect(response.status).toBe(401);
     expect(env.usageValues.size).toBe(0);
+  });
+
+  it('allows brand-key-authenticated tracking', async () => {
+    const env = createEnv();
+    const response = await worker.fetch(new Request('https://worker.test/api/track', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer server-only-brand-key',
+      },
+      body: JSON.stringify({ brandId: 'brand_demo', event: 'conversion_click' }),
+    }), env);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(env.usageValues.get(`events:brand_demo:${month()}:conversion_click`)).toBe('1');
   });
 });
 
